@@ -1,0 +1,882 @@
+// App.js - Interfaz CRUD Afiliados (Expo / React Native)
+// Comentarios en español línea por línea, explicando cada parte.
+
+import React, { useState } from "react"; // Importa React y el hook useState para manejar estado.
+import {
+  SafeAreaView, // Componente para respetar areas seguras en iOS/Android.
+  View, // Contenedor básico.
+  Text, // Para mostrar texto.
+  TextInput, // Campo de texto.
+  TouchableOpacity, // Botón táctil.
+  ScrollView, // Contenedor con scroll.
+  StyleSheet, // Para crear estilos.
+  Alert, // Para mostrar alertas y confirmaciones.
+  KeyboardAvoidingView, // Evita que el teclado tape inputs en iOS/Android.
+  Platform, // Detecta la plataforma (iOS/Android).
+} from "react-native"; // Importación desde react-native.
+
+// Componente principal de la app
+export default function App() {
+  // Estado para el texto del buscador
+  const [search, setSearch] = useState(""); // Guarda lo que escribes en "Buscar por..."
+  // Estado que contiene los afiliados (datos de ejemplo)
+  const [affiliates, setAffiliates] = useState([
+    // Datos iniciales (puedes reemplazarlos por datos reales)
+    { id: 5, name: "juancho", email: "jdygydhuyg@gmail.com", phone: "5525154656" },
+    { id: 6, name: "juan", email: "juancamilosuarez@gmail.com", phone: "3001234567" },
+  ]);
+  // Estado para campo nombre del formulario
+  const [name, setName] = useState(""); // Nombre en el formulario
+  // Estado para campo email del formulario
+  const [email, setEmail] = useState(""); // Email en el formulario
+  // Estado para campo teléfono del formulario
+  const [phone, setPhone] = useState(""); // Teléfono en el formulario
+  // Estado para saber si estamos editando y cuál id
+  const [editingId, setEditingId] = useState(null); // null = nuevo, id = editar
+
+  // Función para limpiar el formulario y salir del modo edición
+  const clearForm = () => {
+    setName(""); // Limpia nombre
+    setEmail(""); // Limpia email
+    setPhone(""); // Limpia teléfono
+    setEditingId(null); // Sale del modo edición
+  };
+
+  // Función para guardar cambios (crear nuevo o actualizar existente)
+  const saveAffiliate = () => {
+    // Validaciones básicas
+    if (!name.trim() || !email.trim() || !phone.trim()) {
+      Alert.alert("Faltan datos", "Por favor complete nombre, email y teléfono.");
+      return; // Sale si faltan campos
+    }
+
+    if (editingId !== null) {
+      // Si editingId no es null => actualizar registro existente
+      setAffiliates((prev) =>
+        prev.map((a) =>
+          a.id === editingId ? { ...a, name: name.trim(), email: email.trim(), phone: phone.trim() } : a
+        )
+      );
+      Alert.alert("Actualizado", "El afiliado fue actualizado correctamente.");
+    } else {
+      // Si editingId es null => crear nuevo registro
+      const newItem = {
+        id: Date.now(), // id simple usando timestamp
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+      };
+      setAffiliates((prev) => [newItem, ...prev]); // Inserta al inicio
+      Alert.alert("Guardado", "Nuevo afiliado agregado.");
+    }
+
+    clearForm(); // Limpia el formulario después de guardar
+  };
+
+  // Función que se ejecuta al presionar "Editar" en un card
+  const handleEdit = (item) => {
+    setName(item.name); // Carga nombre en el formulario
+    setEmail(item.email); // Carga email en el formulario
+    setPhone(item.phone); // Carga teléfono en el formulario
+    setEditingId(item.id); // Activa modo edición con el id correspondiente
+    // Nota: en la UI se mostrará "Editar #<id>" automáticamente
+  };
+
+  // Función para eliminar un afiliado con confirmación
+  const handleDelete = (id) => {
+    Alert.alert(
+      "Confirmar eliminación", // Título del alerta
+      "¿Desea eliminar este afiliado?", // Mensaje
+      [
+        { text: "Cancelar", style: "cancel" }, // Botón cancelar
+        {
+          text: "Eliminar", // Botón eliminar
+          style: "destructive",
+          onPress: () => {
+            setAffiliates((prev) => prev.filter((a) => a.id !== id)); // Elimina por id
+            if (editingId === id) clearForm(); // Si estaba editando ese elemento, limpiar formulario
+          },
+        },
+      ],
+      { cancelable: true }
+    );
+  };
+
+  // Filtrado de afiliados según el texto de búsqueda (por nombre, email o teléfono)
+  const filtered = affiliates.filter((a) => {
+    const q = search.toLowerCase(); // Texto buscado en minúsculas
+    return (
+      a.name.toLowerCase().includes(q) ||
+      a.email.toLowerCase().includes(q) ||
+      a.phone.toLowerCase().includes(q)
+    ); // Devuelve true si coincide alguno
+  });
+
+  // Renderizado de la interfaz
+  return (
+    // SafeAreaView para respetar bordes seguros (notch, status bar)
+    <SafeAreaView style={styles.container}>
+      {/* KeyboardAvoidingView para que el teclado no tape los inputs */}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"} // Comportamiento según plataforma
+        style={{ flex: 1 }} // Ocupa todo el espacio disponible
+      >
+        {/* ScrollView para permitir desplazamiento si el contenido excede la pantalla */}
+        <ScrollView contentContainerStyle={styles.content}>
+          {/* -- Encabezado -- */}
+          {/* Título principal */}
+          <Text style={styles.headerTitle}>CRUD Afiliados</Text>
+
+          {/* Campo de búsqueda */}
+          <TextInput
+            style={styles.searchInput} // Estilo del input
+            placeholder="Buscar por nombre, email o teléfono" // Placeholder que aparece cuando está vacío
+            value={search} // Valor ligado al estado 'search'
+            onChangeText={setSearch} // Actualiza el estado al escribir
+            autoCapitalize="none" // No capitalizar automáticamente
+          />
+
+          {/* -- Formulario de edición/creación -- */}
+          {/* Contenedor tipo tarjeta para el formulario */}
+          <View style={styles.formCard}>
+            {/* Etiqueta dinámica: muestra 'Editar #id' si estamos editando o 'Nuevo' si no */}
+            <Text style={styles.formTitle}>
+              {editingId !== null ? `Editar #${editingId}` : "Nuevo Afiliado"}
+            </Text>
+
+            {/* Input Nombre */}
+            <TextInput
+              style={styles.input} // Estilo del campo
+              placeholder="Nombre" // Placeholder
+              value={name} // Valor ligado al estado 'name'
+              onChangeText={setName} // Actualiza estado al escribir
+              autoCapitalize="words" // Capitaliza cada palabra (nombres)
+            />
+
+            {/* Input Email */}
+            <TextInput
+              style={styles.input} // Estilo del campo
+              placeholder="Email" // Placeholder
+              value={email} // Valor ligado al estado 'email'
+              onChangeText={setEmail} // Actualiza estado al escribir
+              keyboardType="email-address" // Teclado optimizado para emails
+              autoCapitalize="none" // No capitalizar
+            />
+
+            {/* Input Teléfono */}
+            <TextInput
+              style={styles.input} // Estilo del campo
+              placeholder="Teléfono" // Placeholder
+              value={phone} // Valor ligado al estado 'phone'
+              onChangeText={setPhone} // Actualiza estado al escribir
+              keyboardType="phone-pad" // Teclado numérico
+            />
+
+            {/* Fila de botones (Guardar / Limpiar) */}
+            <View style={styles.buttonRow}>
+              {/* Botón Guardar (azul) */}
+              <TouchableOpacity style={styles.saveButton} onPress={saveAffiliate}>
+                <Text style={styles.saveButtonText}>
+                  {editingId !== null ? "Guardar cambios" : "Guardar"}
+                </Text>
+              </TouchableOpacity>
+
+              {/* Botón Limpiar (gris) */}
+              <TouchableOpacity style={styles.clearButton} onPress={clearForm}>
+                <Text style={styles.clearButtonText}>Limpiar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* -- Listado de afiliados -- */}
+          {/* Título de sección */}
+          <Text style={styles.listTitle}>Listado</Text>
+
+          {/* Recorremos el array filtrado y renderizamos cards */}
+          {filtered.length === 0 ? (
+            // Mostrar mensaje si no hay resultados
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyText}>No se encontraron afiliados.</Text>
+            </View>
+          ) : (
+            // Map de afiliados
+            filtered.map((item) => (
+              // Card para cada afiliado (usar key con item.id)
+              <View style={styles.card} key={item.id}>
+                {/* Nombre en negrita */}
+                <Text style={styles.cardName}>{item.name}</Text>
+
+                {/* Email y teléfono con iconos emulados con emoji */}
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaText}>📧 {item.email}</Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaText}>📞 {item.phone}</Text>
+                </View>
+
+                {/* Botones Editar (verde) y Eliminar (rojo) */}
+                <View style={styles.cardButtons}>
+                  {/* Editar */}
+                  <TouchableOpacity
+                    style={styles.editButton}
+                    onPress={() => handleEdit(item)}
+                  >
+                    <Text style={styles.editButtonText}>Editar</Text>
+                  </TouchableOpacity>
+
+                  {/* Eliminar */}
+                  <TouchableOpacity
+                    style={styles.deleteButton}
+                    onPress={() => handleDelete(item.id)}
+                  >
+                    <Text style={styles.deleteButtonText}>Eliminar</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))
+          )}
+
+          {/* Pie de página con plataforma */}
+          <Text style={styles.footerText}>Plataforma: web</Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+// Estilos de la aplicación
+const styles = StyleSheet.create({
+  container: {
+    flex: 1, // Ocupa toda la pantalla
+    backgroundColor: "#f6f7fb", // Fondo claro similar a la imagen
+  },
+  content: {
+    padding: 16, // Espaciado interno general
+    paddingBottom: 30, // Separación inferior para evitar elementos pegados al borde
+  },
+  headerTitle: {
+    fontSize: 22, // Tamaño de fuente del título
+    fontWeight: "700", // Negrita fuerte
+    marginBottom: 12, // Margen abajo
+    color: "#111", // Color del título
+  },
+  searchInput: {
+    backgroundColor: "#fff", // Fondo blanco para el input de búsqueda
+    borderRadius: 8, // Bordes redondeados
+    paddingVertical: 10, // Padding vertical
+    paddingHorizontal: 12, // Padding horizontal
+    borderWidth: 1, // Borde sutil
+    borderColor: "#e0e0e0", // Color del borde
+    marginBottom: 14, // Espacio abajo
+  },
+  formCard: {
+    backgroundColor: "#fff", // Tarjeta blanca
+    borderRadius: 10, // Bordes redondeados
+    padding: 12, // Padding interno
+    marginBottom: 16, // Margen abajo
+    // Sombra para elevar la tarjeta (Android/iOS)
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  formTitle: {
+    fontSize: 16, // Tamaño del título del formulario
+    fontWeight: "600", // Semi-negrita
+    marginBottom: 10, // Espacio abajo
+    color: "#333", // Color del texto
+  },
+  input: {
+    backgroundColor: "#fff", // Fondo blanco en inputs
+    borderRadius: 6, // Bordes redondeados
+    borderWidth: 1, // Borde
+    borderColor: "#e6e6e6", // Color del borde
+    paddingHorizontal: 10, // Padding horizontal
+    paddingVertical: 10, // Padding vertical
+    marginBottom: 10, // Margen entre inputs
+  },
+  buttonRow: {
+    flexDirection: "row", // Coloca botones en fila
+    justifyContent: "space-between", // Separación entre ellos
+    marginTop: 6, // Margen arriba
+  },
+  saveButton: {
+    flex: 1, // Ocupa la mitad (ajustable)
+    backgroundColor: "#2563eb", // Azul (guardar)
+    paddingVertical: 12, // Altura del botón
+    borderRadius: 8, // Bordes redondeados
+    marginRight: 8, // Separación con el otro botón
+    alignItems: "center", // Centrar texto horizontalmente
+  },
+  saveButtonText: {
+    color: "#fff", // Texto blanco
+    fontWeight: "700", // Negrita
+  },
+  clearButton: {
+    width: 120, // Botón más pequeño (limpiar)
+    backgroundColor: "#6c757d", // Gris similar al de la imagen
+    paddingVertical: 12, // Altura
+    borderRadius: 8, // Bordes redondeados
+    alignItems: "center", // Centrar texto
+  },
+  clearButtonText: {
+    color: "#fff", // Texto blanco
+    fontWeight: "700", // Negrita
+  },
+  listTitle: {
+    fontSize: 16, // Tamaño del título de la lista
+    fontWeight: "700", // Negrita
+    marginBottom: 8, // Margen abajo
+    color: "#222", // Color
+  },
+  emptyBox: {
+    backgroundColor: "#fff", // Caja blanca para mensaje vacío
+    padding: 14, // Padding
+    borderRadius: 8, // Bordes redondeados
+    alignItems: "center", // Centrar texto
+    marginBottom: 10, // Margen abajo
+  },
+  emptyText: {
+    color: "#666", // Color gris del texto vacío
+  },
+  card: {
+    backgroundColor: "#fff", // Fondo de card
+    borderRadius: 10, // Bordes redondeados
+    padding: 12, // Padding interno
+    marginBottom: 12, // Separación entre cards
+    // Sombra ligera
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  cardName: {
+    fontSize: 15, // Tamaño del nombre
+    fontWeight: "700", // Negrita
+    marginBottom: 6, // Espacio abajo
+  },
+  metaRow: {
+    flexDirection: "row", // Fila para icono + texto
+    alignItems: "center", // Centrar verticalmente
+    marginBottom: 4, // Espacio entre filas
+  },
+  metaText: {
+    color: "#555", // Color gris del texto meta
+    marginLeft: 6, // Separación si usas icono real (aquí emoji ya incluye separación)
+  },
+  cardButtons: {
+    flexDirection: "row", // Botones en fila
+    marginTop: 10, // Espacio arriba
+    justifyContent: "space-between", // Separación entre botones
+  },
+  editButton: {
+    flex: 1, // Ocupa espacio disponible
+    backgroundColor: "#16a34a", // Verde (editar)
+    paddingVertical: 10, // Altura
+    borderRadius: 8, // Bordes redondeados
+    marginRight: 8, // Espacio a la derecha
+    alignItems: "center", // Centrar texto
+  },
+  editButtonText: {
+    color: "#fff", // Texto blanco
+    fontWeight: "700", // Negrita
+  },
+  deleteButton: {
+    width: 110, // Botón eliminar más angosto
+    backgroundColor: "#ef4444", // Rojo (eliminar)
+    paddingVertical: 10, // Altura
+    borderRadius: 8, // Bordes redondeados
+    alignItems: "center", // Centrar texto
+  },
+  deleteButtonText: {
+    color: "#fff", // Texto blanco
+    fontWeight: "700", // Negrita
+  },
+  footerText: {
+    textAlign: "center", // Centrar texto
+    marginTop: 12, // Margen arriba
+    color: "#888", // Gris claro
+  },
+});
+
+
+
+
+
+
+
+
+#####################################################################################################}
+
+// App.js - CRUD Afiliados con comunicación real al backend (GET / POST / PUT / DELETE)
+// Comentarios en español explicando cada bloque y línea para que entiendas exactamente qué hace.
+
+import React, { useEffect, useState } from "react"; // React y hooks useEffect/useState
+import {
+  SafeAreaView, // Contenedor que respeta areas seguras de la pantalla
+  View, // Contenedor genérico
+  Text, // Componente texto
+  TextInput, // Campo de texto
+  TouchableOpacity, // Botón táctil
+  ScrollView, // Scroll vertical
+  StyleSheet, // Para estilos
+  Alert, // Para ventanas de confirmación / errores
+  KeyboardAvoidingView, // Evita que el teclado tape los inputs
+  Platform, // Detecta si estamos en iOS/Android
+  ActivityIndicator, // Indicador de carga
+} from "react-native"; // Importaciones de react-native
+
+// ---------------------------
+// CONFIG: Ajusta esta URL según cómo ejecutes tu backend:
+// ---------------------------
+// - Si ejecutas Expo en la web o en un emulador iOS en la misma máquina: 'http://localhost:3001'
+// - Si usas el emulador Android (AVD): 'http://10.0.2.2:3001' (AVD) o 'http://10.0.3.2:3001' (Genymotion)
+// - Si usas Expo Go en un dispositivo físico: reemplaza 'localhost' por la IP LAN de tu PC,
+//   por ejemplo 'http://192.168.1.12:3001' (obtenla con ipconfig/ifconfig).
+// ---------------------------
+const LOCALHOST_FOR_ANDROID = "http://10.0.2.2:3001"; // Emulador Android usual
+const DEFAULT_LOCALHOST = "http://localhost:3001"; // Desarrollo en máquina local
+
+// Elegimos una URL por defecto según la plataforma.
+const BASE_URL = "http://192.168.0.10:3001/api/afiliados";
+
+Platform.OS === "android" ? LOCALHOST_FOR_ANDROID : DEFAULT_LOCALHOST;
+
+// ---------------------------
+// Map helper: convierte la fila recibida desde la API (que usa 'nombre' y 'telefono')
+// a la forma que usa la UI (name, email, phone).
+// ---------------------------
+const mapFromRow = (r) => ({
+  id: r.id,
+  name: r.nombre ?? r.name ?? "", // si backend devuelve 'nombre', lo usamos; si no, toleramos 'name'
+  email: r.email ?? "",
+  phone: r.telefono ?? r.phone ?? "",
+});
+
+// Componente principal
+export default function App() {
+  // Estado para la lista de afiliados
+  const [affiliates, setAffiliates] = useState([]); // Lista mostrada en UI
+  // Estado para el texto del buscador
+  const [search, setSearch] = useState("");
+  // Estados del formulario (nombre, email, teléfono)
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  // Id del elemento que se está editando (null cuando es nuevo)
+  const [editingId, setEditingId] = useState(null);
+  // Indicador de carga para las peticiones
+  const [loading, setLoading] = useState(false);
+
+  // useEffect para cargar los afiliados al montar el componente
+  useEffect(() => {
+    loadAffiliates(); // carga la lista desde el backend
+  }, []); // [] => solo al montar
+
+  // Función que pide la lista de afiliados al backend
+  const loadAffiliates = async () => {
+    try {
+      setLoading(true); // activa indicador de carga
+      // Hacemos fetch al endpoint GET /api/afiliados
+      const res = await fetch(`${BASE_URL}/api/afiliados`);
+      // Obtenemos JSON de la respuesta
+      const json = await res.json();
+      // Si el backend devolvió ok: true, usamos json.data (array)
+      if (!json.ok) {
+        // Si algo está mal en la API, lanzamos un error con el mensaje (json.erro)
+        throw new Error(json.erro || "Respuesta inesperada del servidor");
+      }
+      // Mapeamos cada fila para adaptarla a la UI y actualizamos el estado
+      const rows = Array.isArray(json.data) ? json.data.map(mapFromRow) : [];
+      setAffiliates(rows);
+    } catch (err) {
+      // Mostramos alerta con el error (red / red local -> revisar BASE_URL)
+      Alert.alert(
+        "Error cargando afiliados",
+        err.message || "Error desconocido"
+      );
+    } finally {
+      setLoading(false); // desactiva indicador de carga
+    }
+  };
+
+  // Limpia el formulario y sale del modo edición
+  const clearForm = () => {
+    setName("");
+    setEmail("");
+    setPhone("");
+    setEditingId(null);
+  };
+
+  // Guardar nuevo afiliado o actualizar existente (POST o PUT)
+  const saveAffiliate = async () => {
+    // Validaciones básicas (que no estén vacíos)
+    if (!name.trim() || !email.trim() || !phone.trim()) {
+      Alert.alert(
+        "Faltan datos",
+        "Por favor complete nombre, email y teléfono."
+      );
+      return;
+    }
+
+    try {
+      setLoading(true); // muestra loader
+      // Construimos el body tal como el backend lo espera: { nombre, email, telefono }
+      const body = {
+        nombre: name.trim(),
+        email: email.trim(),
+        telefono: phone.trim(),
+      };
+
+      let json; // variable para respuesta
+
+      if (editingId !== null) {
+        // Si editingId tiene valor -> actualizar (PUT)
+        const res = await fetch(`${BASE_URL}/api/afiliados/${editingId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        json = await res.json();
+        if (!json.ok) throw new Error(json.erro || "Error al actualizar");
+        Alert.alert(
+          "Actualizado",
+          "El afiliado fue actualizado correctamente."
+        );
+      } else {
+        // Si editingId es null -> crear (POST)
+        const res = await fetch(`${BASE_URL}/api/afiliados`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        json = await res.json();
+        if (!json.ok) throw new Error(json.erro || "Error al crear");
+        Alert.alert("Guardado", "Nuevo afiliado agregado.");
+      }
+
+      // Tras crear/actualizar recargamos la lista desde el servidor para mantener sincronía
+      await loadAffiliates();
+      clearForm(); // limpiamos formulario
+    } catch (err) {
+      Alert.alert("Error", err.message || "Fallo en la operación");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Inicia edición cargando los datos del item en el formulario
+  const handleEdit = (item) => {
+    setName(item.name); // coloca nombre en input
+    setEmail(item.email); // coloca email
+    setPhone(item.phone); // coloca teléfono
+    setEditingId(item.id); // marcar id que se está editando
+    // La UI cambiará a "Editar #id"
+  };
+
+  // Eliminar un afiliado (hace DELETE al backend y actualiza UI)
+  const handleDelete = (id) => {
+    // Pregunta de confirmación antes de eliminar
+    Alert.alert(
+      "Confirmar eliminación",
+      "¿Desea eliminar este afiliado?",
+      [
+        { text: "Cancelar", style: "cancel" }, // opción cancelar
+        {
+          text: "Eliminar",
+          style: "destructive",
+          // Si confirman, ejecutamos petición DELETE
+          onPress: async () => {
+            try {
+              setLoading(true); // indicador de carga
+              const res = await fetch(`${BASE_URL}/api/afiliados/${id}`, {
+                method: "DELETE",
+              });
+              const json = await res.json();
+              if (!json.ok) {
+                // puede suceder que devuelva ok:false (p.ej. 404 / no encontrado)
+                throw new Error(json.erro || "No se pudo eliminar");
+              }
+              // Eliminación exitosa: actualizamos estado local quitando el id
+              setAffiliates((prev) => prev.filter((a) => a.id !== id));
+              // Si estábamos editando ese id, limpiamos el formulario
+              if (editingId === id) clearForm();
+              Alert.alert(
+                "Eliminado",
+                "El afiliado fue eliminado correctamente."
+              );
+            } catch (err) {
+              Alert.alert(
+                "Error eliminando",
+                err.message || "Error desconocido"
+              );
+            } finally {
+              setLoading(false);
+            }
+          },
+        },
+      ],
+      { cancelable: true }
+    );
+  };
+
+  // Filtrado por búsqueda (nombre/email/phone)
+  const filtered = affiliates.filter((a) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true; // sin filtro devuelve todo
+    return (
+      (a.name || "").toLowerCase().includes(q) ||
+      (a.email || "").toLowerCase().includes(q) ||
+      (a.phone || "").toLowerCase().includes(q)
+    );
+  });
+
+  // ---------------------------
+  // Render UI
+  // ---------------------------
+  return (
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+      >
+        <ScrollView contentContainerStyle={styles.content}>
+          {/* Título */}
+          <Text style={styles.headerTitle}>CRUD Afiliados</Text>
+
+          {/* Input de búsqueda */}
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Buscar por nombre, email o teléfono"
+            value={search}
+            onChangeText={setSearch}
+            autoCapitalize="none"
+          />
+
+          {/* Card formulario */}
+          <View style={styles.formCard}>
+            <Text style={styles.formTitle}>
+              {editingId !== null ? `Editar #${editingId}` : "Nuevo Afiliado"}
+            </Text>
+
+            {/* Input nombre */}
+            <TextInput
+              style={styles.input}
+              placeholder="Nombre"
+              value={name}
+              onChangeText={setName}
+              autoCapitalize="words"
+            />
+
+            {/* Input email */}
+            <TextInput
+              style={styles.input}
+              placeholder="Email"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+
+            {/* Input teléfono */}
+            <TextInput
+              style={styles.input}
+              placeholder="Teléfono"
+              value={phone}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
+            />
+
+            {/* Botones */}
+            <View style={styles.buttonRow}>
+              <TouchableOpacity
+                style={styles.saveButton}
+                onPress={saveAffiliate}
+              >
+                <Text style={styles.saveButtonText}>
+                  {editingId !== null ? "Guardar cambios" : "Guardar"}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.clearButton} onPress={clearForm}>
+                <Text style={styles.clearButtonText}>Limpiar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Título lista */}
+          <Text style={styles.listTitle}>Listado</Text>
+
+          {/* Indicador de carga global */}
+          {loading && (
+            <View style={{ marginVertical: 8 }}>
+              <ActivityIndicator size="small" />
+            </View>
+          )}
+
+          {/* Si no hay items mostramos mensaje */}
+          {filtered.length === 0 && !loading ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyText}>No se encontraron afiliados.</Text>
+            </View>
+          ) : (
+            // Recorremos items filtrados
+            filtered.map((item) => (
+              <View style={styles.card} key={String(item.id)}>
+                <Text style={styles.cardName}>{item.name}</Text>
+
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaText}>📧 {item.email}</Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaText}>📞 {item.phone}</Text>
+                </View>
+
+                <View style={styles.cardButtons}>
+                  <TouchableOpacity
+                    style={styles.editButton}
+                    onPress={() => handleEdit(item)}
+                  >
+                    <Text style={styles.editButtonText}>Editar</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.deleteButton}
+                    onPress={() => handleDelete(item.id)}
+                  >
+                    <Text style={styles.deleteButtonText}>Eliminar</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))
+          )}
+
+          {/* Pie */}
+          <Text style={styles.footerText}>Plataforma: web</Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+// Estilos (igual que antes, ligeramente comentados)
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#f6f7fb" },
+  content: { padding: 16, paddingBottom: 30 },
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: "700",
+    marginBottom: 12,
+    color: "#111",
+  },
+  searchInput: {
+    backgroundColor: "#fff",
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: "#e0e0e0",
+    marginBottom: 14,
+  },
+  formCard: {
+    backgroundColor: "#fff",
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  formTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    marginBottom: 10,
+    color: "#333",
+  },
+  input: {
+    backgroundColor: "#fff",
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#e6e6e6",
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  buttonRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 6,
+  },
+  saveButton: {
+    flex: 1,
+    backgroundColor: "#2563eb",
+    paddingVertical: 12,
+    borderRadius: 8,
+    marginRight: 8,
+    alignItems: "center",
+  },
+  saveButtonText: { color: "#fff", fontWeight: "700" },
+  clearButton: {
+    width: 120,
+    backgroundColor: "#6c757d",
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  clearButtonText: { color: "#fff", fontWeight: "700" },
+  listTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    marginBottom: 8,
+    color: "#222",
+  },
+  emptyBox: {
+    backgroundColor: "#fff",
+    padding: 14,
+    borderRadius: 8,
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  emptyText: { color: "#666" },
+  card: {
+    backgroundColor: "#fff",
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  cardName: { fontSize: 15, fontWeight: "700", marginBottom: 6 },
+  metaRow: { flexDirection: "row", alignItems: "center", marginBottom: 4 },
+  metaText: { color: "#555", marginLeft: 6 },
+  cardButtons: {
+    flexDirection: "row",
+    marginTop: 10,
+    justifyContent: "space-between",
+  },
+  editButton: {
+    flex: 1,
+    backgroundColor: "#16a34a",
+    paddingVertical: 10,
+    borderRadius: 8,
+    marginRight: 8,
+    alignItems: "center",
+  },
+  editButtonText: { color: "#fff", fontWeight: "700" },
+  deleteButton: {
+    width: 110,
+    backgroundColor: "#ef4444",
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  deleteButtonText: { color: "#fff", fontWeight: "700" },
+  footerText: { textAlign: "center", marginTop: 12, color: "#888" },
+});

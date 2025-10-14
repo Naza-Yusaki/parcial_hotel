@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Expo CRUD Afiliados",
+    "slug": "expo-crud-afiliados",
+    "scheme": "expocrud",
+    "version": "1.0.0",
+    "platforms": ["ios", "android", "web"],
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}
