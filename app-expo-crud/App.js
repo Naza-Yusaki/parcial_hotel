@@ -1,9 +1,4 @@
-// App.js - CRUD Afiliados conectado al backend (server.js)
-// Versión simplificada para entorno WEB (Expo Web / navegador)
-
-// ------------------------------------------------------------
-// IMPORTACIONES
-// ------------------------------------------------------------
+// App.js - CRUD Global Dinámico (con botón para mostrar/ocultar formulario)
 import React, { useEffect, useState } from "react";
 import {
   SafeAreaView,
@@ -18,538 +13,506 @@ import {
   Platform,
   ActivityIndicator,
 } from "react-native";
+import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 
-// ------------------------------------------------------------
-// CONFIGURACIÓN BASE_URL — SOLO PARA WEB
-// ------------------------------------------------------------
+const API_BASE = "http://localhost:3001/api"; // ⚠️ Cambia localhost por tu IP local si usas Expo Go
 
-// ✅ Como ejecutas desde el navegador, solo necesitas el backend local:
-const BASE_URL = "http://localhost:3001/api/afiliados";
-
-// ------------------------------------------------------------
-// Función auxiliar para adaptar los datos del backend a la UI
-// ------------------------------------------------------------
-const mapFromRow = (r) => ({
-  id: r.id,
-  name: r.nombre ?? "",
-  email: r.email ?? "",
-  phone: r.telefono ?? "",
-});
-
-// ------------------------------------------------------------
-// COMPONENTE PRINCIPAL
-// ------------------------------------------------------------
 export default function App() {
-  // Estados principales
-  const [affiliates, setAffiliates] = useState([]); // lista de afiliados
-  const [search, setSearch] = useState(""); // texto del buscador
-  const [name, setName] = useState(""); // campo nombre
-  const [email, setEmail] = useState(""); // campo email
-  const [phone, setPhone] = useState(""); // campo teléfono
-  const [editingId, setEditingId] = useState(null); // ID en modo edición
-  const [loading, setLoading] = useState(false); // indicador de carga
+  const [tables, setTables] = useState([]);
+  const [activeTable, setActiveTable] = useState(null);
+  const [structure, setStructure] = useState([]);
+  const [rows, setRows] = useState([]);
+  const [form, setForm] = useState({});
+  const [editingId, setEditingId] = useState(null);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [showForm, setShowForm] = useState(false); // 👈 NUEVO estado para mostrar/ocultar formulario
 
-  // ------------------------------------------------------------
-  // Carga inicial de afiliados al montar el componente
-  // ------------------------------------------------------------
+  // ------------------------- EFECTOS -------------------------
   useEffect(() => {
-    loadAffiliates();
+    loadTables();
   }, []);
 
-  // ------------------------------------------------------------
-  // GET: obtener todos los afiliados del backend
-  // ------------------------------------------------------------
-  const loadAffiliates = async () => {
+  useEffect(() => {
+    if (activeTable) {
+      loadStructure(activeTable);
+      loadRows(activeTable);
+    } else {
+      setStructure([]);
+      setRows([]);
+      setForm({});
+      setEditingId(null);
+      setShowForm(false);
+    }
+  }, [activeTable]);
+
+  // ------------------------- FUNCIONES -------------------------
+  const loadTables = async () => {
     try {
       setLoading(true);
-      const res = await fetch(BASE_URL);
+      const res = await fetch(`${API_BASE}/tables`);
       const json = await res.json();
-
-      if (!json.ok) throw new Error(json.error || "Error al cargar datos");
-      const rows = Array.isArray(json.data) ? json.data.map(mapFromRow) : [];
-      setAffiliates(rows);
-    } catch (err) {
-      Alert.alert("Error cargando afiliados", err.message);
-      console.error("❌ Error GET:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // ------------------------------------------------------------
-  // Limpiar formulario y salir del modo edición
-  // ------------------------------------------------------------
-  const clearForm = () => {
-    setName("");
-    setEmail("");
-    setPhone("");
-    setEditingId(null);
-  };
-
-  // ------------------------------------------------------------
-  // POST / PUT: guardar o actualizar afiliado
-  // ------------------------------------------------------------
-  const saveAffiliate = async () => {
-    if (!name.trim() || !email.trim() || !phone.trim()) {
-      Alert.alert("Campos requeridos", "Complete nombre, email y teléfono.");
-      return;
-    }
-
-    try {
-      setLoading(true);
-
-      const body = {
-        nombre: name.trim(),
-        email: email.trim(),
-        telefono: phone.trim(),
-      };
-
-      let res, json;
-
-      // PUT → actualizar afiliado existente
-      if (editingId !== null) {
-        res = await fetch(`${BASE_URL}/${editingId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-        json = await res.json();
-        if (!json.ok) throw new Error(json.error || "Error al actualizar");
-        Alert.alert("Actualizado", "Afiliado actualizado correctamente.");
-      }
-      // POST → crear nuevo afiliado
-      else {
-        res = await fetch(BASE_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-        json = await res.json();
-        if (!json.ok) throw new Error(json.error || "Error al guardar");
-        Alert.alert("Guardado", "Afiliado agregado correctamente.");
-      }
-
-      await loadAffiliates();
-      clearForm();
+      if (!json.ok) throw new Error(json.error || "Error al cargar tablas");
+      setTables(json.data || []);
+      if ((json.data || []).length > 0) setActiveTable(json.data[0]);
     } catch (err) {
       Alert.alert("Error", err.message);
-      console.error("❌ Error SAVE:", err);
     } finally {
       setLoading(false);
     }
   };
 
-  // ------------------------------------------------------------
-  // Cargar datos en el formulario al editar
-  // ------------------------------------------------------------
-  const handleEdit = (item) => {
-    setName(item.name);
-    setEmail(item.email);
-    setPhone(item.phone);
-    setEditingId(item.id);
-  };
+  const normalizeStructure = (raw) =>
+    raw.map((c) => {
+      const Field = c.Field || c.name || "";
+      const Type = (c.Type || c.type || "").toLowerCase();
+      let inputType = "text";
+      if (Type.includes("date")) inputType = "date";
+      else if (Type.includes("json")) inputType = "json";
+      else if (Type.includes("int") || Type.includes("decimal"))
+        inputType = "number";
+      else if (Type.includes("text")) inputType = "textarea";
+      return { Field, Type, inputType };
+    });
 
-  // ------------------------------------------------------------
-  // DELETE: eliminar afiliado
-  // ------------------------------------------------------------
-  // Reemplaza tu handleDelete por esto (solo frontend)
-  const handleDelete = (id) => {
-    // Para web: usar window.confirm (diálogo nativo del navegador)
-    if (Platform.OS === "web") {
-      const ok = window.confirm(`¿Eliminar afiliado ID ${id}?`);
-      if (!ok) return; // si el usuario cancela, no hacemos nada
-    } else {
-      // Para mobile: usar Alert nativo (expo)
-      let confirmed = false;
-      Alert.alert(
-        "Confirmar eliminación",
-        `¿Eliminar afiliado ID ${id}?`,
-        [
-          { text: "Cancelar", style: "cancel" },
-          {
-            text: "Eliminar",
-            style: "destructive",
-            onPress: () => {
-              confirmed = true;
-              // llamamos a la función que realiza el DELETE
-              doDelete(id);
-            },
-          },
-        ],
-        { cancelable: true }
-      );
-      // En mobile, doDelete será llamada desde el onPress anterior.
-      return;
-    }
-
-    // En web llegamos aquí si el usuario confirmó
-    doDelete(id);
-  };
-
-  // Función que realiza la petición DELETE con timeout, logs y manejo de errores
-  const doDelete = async (id) => {
-    const url = `${BASE_URL}/${id}`;
-    console.log("➡️ Enviando DELETE a:", url);
-    setLoading(true);
-
-    // AbortController para timeout (10s)
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-
+  const loadStructure = async (table) => {
     try {
+      setLoading(true);
+      const res = await fetch(`${API_BASE}/${table}/structure`);
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || "Error cargando estructura");
+
+      let cols = normalizeStructure(json.data || []);
+      const ignore = [
+        "id",
+        "created_at",
+        "updated_at",
+        "creado_en",
+        "create_en",
+        "fecha_creacion",
+        "fecha_registro",
+      ];
+
+      cols = cols.filter(
+        (c) =>
+          c.Field &&
+          !c.Field.toLowerCase().startsWith("id") &&
+          !ignore.includes(c.Field.toLowerCase())
+      );
+
+      setStructure(cols);
+
+      const init = {};
+      cols.forEach((c) => (init[c.Field] = ""));
+      setForm(init);
+      setEditingId(null);
+    } catch (err) {
+      Alert.alert("Error estructura", err.message);
+      setStructure([]);
+      setForm({});
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadRows = async (table) => {
+    try {
+      setLoading(true);
+      const res = await fetch(`${API_BASE}/${table}`);
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error);
+      setRows(json.data || []);
+    } catch (err) {
+      Alert.alert("Error datos", err.message);
+      setRows([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChange = (field, value) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const clearForm = () => {
+    const empty = {};
+    structure.forEach((c) => (empty[c.Field] = ""));
+    setForm(empty);
+    setEditingId(null);
+    setShowForm(false); // 👈 Cerrar formulario al limpiar
+  };
+
+  const saveRecord = async () => {
+    try {
+      setLoading(true);
+      const url = editingId
+        ? `${API_BASE}/${activeTable}/${editingId}`
+        : `${API_BASE}/${activeTable}`;
+      const method = editingId ? "PUT" : "POST";
+
       const res = await fetch(url, {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        mode: "cors", // explícito para navegadores
-        credentials: "same-origin", // opcional: cambia según cómo manejes cookies/autenticación
-        signal: controller.signal,
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
       });
 
-      clearTimeout(timeout);
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || "Error al guardar");
 
-      // Leer texto primero para evitar errores si no viene JSON
-      const text = await res.text();
-      let json = {};
-      try {
-        json = text ? JSON.parse(text) : {};
-      } catch (e) {
-        console.warn("Respuesta DELETE no es JSON:", text);
-      }
-
-      console.log("⬅️ DELETE status:", res.status, "body:", json);
-
-      if (!res.ok) {
-        // Priorizar mensaje desde servidor; si no hay, usar status
-        const msg =
-          json.error || json.erro || json.message || `HTTP ${res.status}`;
-        throw new Error(msg);
-      }
-
-      // Si servidor respondió ok:true
-      if (json.ok === false) {
-        throw new Error(json.error || json.erro || "Error al eliminar");
-      }
-
-      // Actualizar UI: recargar lista desde backend (sin recargar página)
-      await loadAffiliates();
-      if (editingId === id) clearForm();
-
-      // Notificar usuario
-      if (Platform.OS === "web") {
-        window.alert(json.message || "Eliminado correctamente");
-      } else {
-        Alert.alert("Eliminado", json.message || "Eliminado correctamente");
-      }
+      Alert.alert(
+        "Éxito",
+        editingId ? "Registro actualizado" : "Registro guardado"
+      );
+      clearForm();
+      loadRows(activeTable);
     } catch (err) {
-      if (err.name === "AbortError") {
-        Alert.alert("Error", "La petición se canceló por timeout.");
-      } else {
-        Alert.alert("Error eliminando", err.message || "Error desconocido");
-      }
-      console.error("DELETE error:", err);
+      Alert.alert("Error", err.message);
     } finally {
       setLoading(false);
     }
   };
 
-  // ------------------------------------------------------------
-  // Filtro de búsqueda local (por nombre, email o teléfono)
-  // ------------------------------------------------------------
-  const filtered = affiliates.filter((a) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
+  const handleEdit = (row) => {
+    const f = {};
+    structure.forEach((c) => (f[c.Field] = row[c.Field] ?? ""));
+    const idVal =
+      row.id ??
+      row.id_ ??
+      row[Object.keys(row).find((k) => k.toLowerCase().startsWith("id"))];
+    setEditingId(idVal ?? null);
+    setForm(f);
+    setShowForm(true); // 👈 Mostrar formulario al editar
+  };
+
+  const handleDelete = async (id) => {
+    if (!id) return;
+    const confirm =
+      Platform.OS === "web" ? window.confirm("¿Eliminar este registro?") : true;
+    if (!confirm) return;
+    try {
+      setLoading(true);
+      const res = await fetch(`${API_BASE}/${activeTable}/${id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error);
+      loadRows(activeTable);
+      if (editingId === id) clearForm();
+    } catch (err) {
+      Alert.alert("Error", err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ------------------------- FORMULARIO -------------------------
+  const openDatePicker = (field) => {
+    DateTimePickerAndroid.open({
+      mode: "date",
+      value: form[field] ? new Date(form[field]) : new Date(),
+      onChange: (event, date) => {
+        if (date) handleChange(field, date.toISOString().split("T")[0]);
+      },
+    });
+  };
+
+  const renderInput = (col) => {
+    const key = col.Field;
+    const type = col.inputType;
+
+    if (type === "json") {
+      return (
+        <TextInput
+          key={key}
+          style={[styles.input, styles.textarea]}
+          placeholder={`${key} (JSON)`}
+          value={form[key]}
+          onChangeText={(t) => handleChange(key, t)}
+          multiline
+        />
+      );
+    }
+
+    if (type === "date") {
+      return (
+        <TouchableOpacity
+          key={key}
+          style={[styles.input, styles.dateInput]}
+          onPress={() => openDatePicker(key)}
+        >
+          <Text style={{ color: form[key] ? "#111" : "#888" }}>
+            {form[key] || `Seleccionar ${key}`}
+          </Text>
+        </TouchableOpacity>
+      );
+    }
+
     return (
-      a.name.toLowerCase().includes(q) ||
-      a.email.toLowerCase().includes(q) ||
-      a.phone.toLowerCase().includes(q)
+      <TextInput
+        key={key}
+        style={styles.input}
+        placeholder={key}
+        keyboardType={type === "number" ? "numeric" : "default"}
+        value={String(form[key] || "")}
+        onChangeText={(t) => handleChange(key, t)}
+      />
+    );
+  };
+
+  // ------------------------- RENDER -------------------------
+  const filteredRows = rows.filter((r) => {
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return Object.values(r).some((v) =>
+      String(v ?? "")
+        .toLowerCase()
+        .includes(q)
     );
   });
 
-  // ------------------------------------------------------------
-  // INTERFAZ DE USUARIO
-  // ------------------------------------------------------------
   return (
     <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{ flex: 1 }}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.header}
       >
-        <ScrollView contentContainerStyle={styles.content}>
-          <Text style={styles.headerTitle}>CRUD Afiliados (Web)</Text>
+        {tables.map((t) => (
+          <TouchableOpacity
+            key={t}
+            style={[
+              styles.tabButton,
+              activeTable === t && styles.tabButtonActive,
+            ]}
+            onPress={() => {
+              setActiveTable(t);
+              clearForm();
+            }}
+          >
+            <Text
+              style={[
+                styles.tabText,
+                activeTable === t && styles.tabTextActive,
+              ]}
+            >
+              {t}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
 
-          {/* Buscador */}
+      <KeyboardAvoidingView behavior="height" style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <Text style={styles.title}>
+            CRUD Global — Tabla: {activeTable || "Selecciona una tabla"}
+          </Text>
+
           <TextInput
             style={styles.searchInput}
-            placeholder="Buscar por nombre, email o teléfono"
+            placeholder="Buscar registros..."
             value={search}
             onChangeText={setSearch}
           />
 
-          {/* Formulario */}
-          <View style={styles.formCard}>
-            <Text style={styles.formTitle}>
-              {editingId ? `Editar #${editingId}` : "Nuevo Afiliado"}
-            </Text>
+          {/* 👇 NUEVO BOTÓN PARA MOSTRAR FORMULARIO */}
+          {!showForm && (
+            <TouchableOpacity
+              style={styles.addButton}
+              onPress={() => setShowForm(true)}
+            >
+              <Text style={styles.addButtonText}>Agregar nuevo registro</Text>
+            </TouchableOpacity>
+          )}
 
-            <TextInput
-              style={styles.input}
-              placeholder="Nombre"
-              value={name}
-              onChangeText={setName}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Email"
-              value={email}
-              onChangeText={setEmail}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Teléfono"
-              value={phone}
-              onChangeText={setPhone}
-            />
+          {/* FORMULARIO */}
+          {showForm && (
+            <View style={styles.formCard}>
+              <Text style={styles.formTitle}>
+                {editingId ? `Editar #${editingId}` : "Nuevo Registro"}
+              </Text>
+              {structure.length === 0 ? (
+                <Text style={{ color: "#777" }}>Sin campos disponibles.</Text>
+              ) : (
+                structure.map((col) => renderInput(col))
+              )}
 
-            <View style={styles.buttonRow}>
-              <TouchableOpacity
-                style={[styles.saveButton, loading && { opacity: 0.5 }]}
-                onPress={saveAffiliate}
-                disabled={loading}
-              >
-                <Text style={styles.saveButtonText}>
-                  {editingId ? "Guardar cambios" : "Guardar"}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.clearButton}
-                onPress={clearForm}
-                disabled={loading}
-              >
-                <Text style={styles.clearButtonText}>Limpiar</Text>
-              </TouchableOpacity>
+              <View style={styles.buttonRow}>
+                <TouchableOpacity
+                  style={[styles.saveButton, loading && { opacity: 0.6 }]}
+                  onPress={saveRecord}
+                  disabled={loading}
+                >
+                  <Text style={styles.saveText}>
+                    {editingId ? "Actualizar" : "Guardar"}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.clearButton}
+                  onPress={clearForm}
+                >
+                  <Text style={styles.clearText}>Cancelar</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
+          )}
 
-          {/* Listado */}
-          <Text style={styles.listTitle}>Listado</Text>
-
-          {loading && <ActivityIndicator style={{ marginVertical: 8 }} />}
-
-          {filtered.length === 0 && !loading ? (
-            <Text style={{ textAlign: "center", color: "#666" }}>
-              No se encontraron afiliados.
+          <Text style={styles.listTitle}>Registros</Text>
+          {loading && <ActivityIndicator />}
+          {!loading && filteredRows.length === 0 && (
+            <Text style={{ textAlign: "center", color: "#888" }}>
+              No hay registros.
             </Text>
-          ) : (
-            filtered.map((item) => (
-              <View style={styles.card} key={item.id}>
-                <Text style={styles.cardName}>{item.name}</Text>
-                <Text>📧 {item.email}</Text>
-                <Text>📞 {item.phone}</Text>
-
+          )}
+          {filteredRows.map((r, idx) => {
+            const idKey =
+              Object.keys(r).find((k) => k.toLowerCase() === "id") ??
+              Object.keys(r).find((k) => k.toLowerCase().startsWith("id"));
+            const idVal = idKey ? r[idKey] : null;
+            return (
+              <View key={idx} style={styles.card}>
+                {Object.entries(r).map(([k, v]) => (
+                  <Text key={k}>
+                    <Text style={{ fontWeight: "bold" }}>{k}:</Text>{" "}
+                    {String(v ?? "")}
+                  </Text>
+                ))}
                 <View style={styles.cardButtons}>
                   <TouchableOpacity
                     style={styles.editButton}
-                    onPress={() => handleEdit(item)}
-                    disabled={loading}
+                    onPress={() => handleEdit(r)}
                   >
-                    <Text style={styles.editButtonText}>Editar</Text>
+                    <Text style={styles.editText}>Editar</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.deleteButton}
-                    onPress={() => handleDelete(item.id)}
-                    disabled={loading}
+                    onPress={() => handleDelete(idVal)}
                   >
-                    <Text style={styles.deleteButtonText}>Eliminar</Text>
+                    <Text style={styles.deleteText}>Eliminar</Text>
                   </TouchableOpacity>
                 </View>
               </View>
-            ))
-          )}
+            );
+          })}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-// ------------------------------------------------------------
-// Estilos de la aplicación (igual diseño que usabas, comentados)
-// ------------------------------------------------------------
+// ------------------------- ESTILOS -------------------------
 const styles = StyleSheet.create({
-  container: {
-    flex: 1, // ocupa toda la pantalla
-    backgroundColor: "#f6f7fb", // color de fondo
+  container: { flex: 1, backgroundColor: "#f7f8fa" },
+  header: { backgroundColor: "#fff", paddingVertical: 6 },
+  tabButton: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    backgroundColor: "#e5e7eb",
+    borderRadius: 8,
+    marginHorizontal: 4,
   },
-  content: {
-    padding: 16, // espaciado interno
-    paddingBottom: 30, // espaciado inferior extra
-  },
-  headerTitle: {
-    fontSize: 22, // tamaño de la fuente
-    fontWeight: "700", // negrita
-    marginBottom: 12, // margen inferior
-    color: "#111", // color del texto
+  tabButtonActive: { backgroundColor: "#2563eb" },
+  tabText: { color: "#111", fontWeight: "600" },
+  tabTextActive: { color: "#fff" },
+  content: { padding: 16, alignItems: "center" },
+  title: {
+    fontSize: 18,
+    fontWeight: "700",
+    marginBottom: 12,
+    textAlign: "center",
   },
   searchInput: {
-    backgroundColor: "#fff", // fondo blanco
-    borderRadius: 8, // bordes redondeados
-    paddingVertical: 10, // padding vertical
-    paddingHorizontal: 12, // padding horizontal
-    borderWidth: 1, // ancho de borde
-    borderColor: "#e0e0e0", // color de borde
-    marginBottom: 14, // margen inferior
+    backgroundColor: "#fff",
+    borderRadius: 8,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "#ddd",
+    width: "100%",
+    marginBottom: 14,
   },
+  addButton: {
+    backgroundColor: "#10b981",
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    marginBottom: 14,
+  },
+  addButtonText: { color: "#fff", fontWeight: "700", textAlign: "center" },
   formCard: {
-    backgroundColor: "#fff", // tarjeta blanca
-    borderRadius: 10, // bordes redondeados
-    padding: 12, // padding interno
-    marginBottom: 16, // margen inferior
-    shadowColor: "#000", // sombra
-    shadowOffset: { width: 0, height: 1 }, // offset sombra
-    shadowOpacity: 0.06, // opacidad sombra
-    shadowRadius: 4, // radio sombra
-    elevation: 2, // elevación en Android
+    backgroundColor: "#fff",
+    borderRadius: 10,
+    padding: 14,
+    width: "100%",
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    marginBottom: 16,
   },
-  formTitle: {
-    fontSize: 16, // tamaño texto
-    fontWeight: "600", // semi-negrita
-    marginBottom: 10, // margen inferior
-    color: "#333", // color texto
-  },
+  formTitle: { fontWeight: "700", marginBottom: 10, fontSize: 16 },
   input: {
-    backgroundColor: "#fff", // fondo blanco
-    borderRadius: 6, // bordes redondeados
-    borderWidth: 1, // ancho de borde
-    borderColor: "#e6e6e6", // color de borde
-    paddingHorizontal: 10, // padding horizontal
-    paddingVertical: 10, // padding vertical
-    marginBottom: 10, // margen inferior entre inputs
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#ddd",
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 10,
   },
+  textarea: { height: 80, textAlignVertical: "top" },
+  dateInput: { backgroundColor: "#fff", justifyContent: "center" },
   buttonRow: {
-    flexDirection: "row", // botones en fila
-    justifyContent: "space-between", // espacio entre botones
-    marginTop: 6, // margen superior
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 8,
   },
   saveButton: {
-    flex: 1, // ocupa el ancho disponible
-    backgroundColor: "#2563eb", // azul
-    paddingVertical: 12, // padding vertical
-    borderRadius: 8, // bordes redondeados
-    marginRight: 8, // separación con el otro botón
-    alignItems: "center", // centra el texto
+    flex: 1,
+    backgroundColor: "#2563eb",
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: "center",
+    marginRight: 6,
   },
-  saveButtonText: {
-    color: "#fff", // texto blanco
-    fontWeight: "700", // negrita
-  },
+  saveText: { color: "#fff", fontWeight: "700" },
   clearButton: {
-    width: 120, // ancho fijo
-    backgroundColor: "#6c757d", // gris
-    paddingVertical: 12, // padding vertical
-    borderRadius: 8, // bordes redondeados
-    alignItems: "center", // centra el texto
+    width: 110,
+    backgroundColor: "#6b7280",
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: "center",
   },
-  clearButtonText: {
-    color: "#fff", // texto blanco
-    fontWeight: "700", // negrita
-  },
+  clearText: { color: "#fff", fontWeight: "700" },
   listTitle: {
-    fontSize: 16, // tamaño del título de la lista
-    fontWeight: "700", // negrita
-    marginBottom: 8, // margen inferior
-    color: "#222", // color
-  },
-  emptyBox: {
-    backgroundColor: "#fff", // caja blanca al no haber items
-    padding: 14, // padding interno
-    borderRadius: 8, // bordes redondeados
-    alignItems: "center", // centrado del texto
-    marginBottom: 10, // margen inferior
-  },
-  emptyText: {
-    color: "#666", // texto gris
+    fontWeight: "700",
+    fontSize: 16,
+    marginBottom: 10,
+    textAlign: "center",
   },
   card: {
-    backgroundColor: "#fff", // tarjeta
-    borderRadius: 10, // bordes redondeados
-    padding: 12, // padding
-    marginBottom: 12, // separación entre cards
-    shadowColor: "#000", // sombra
-    shadowOffset: { width: 0, height: 1 }, // offset sombra
-    shadowOpacity: 0.05, // opacidad
-    shadowRadius: 3, // radio sombra
-    elevation: 1, // elevación Android
-  },
-  cardName: {
-    fontSize: 15, // tamaño
-    fontWeight: "700", // negrita
-    marginBottom: 6, // margen inferior
-  },
-  metaRow: {
-    flexDirection: "row", // fila para icono + texto
-    alignItems: "center", // centrado vertical
-    marginBottom: 4, // margen inferior
-  },
-  metaText: {
-    color: "#555", // color gris
-    marginLeft: 6, // margen izquierdo si se usa icono
+    backgroundColor: "#fff",
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 10,
+    width: "100%",
   },
   cardButtons: {
-    flexDirection: "row", // botones en fila
-    marginTop: 10, // margen superior
-    justifyContent: "space-between", // organización entre botones
+    flexDirection: "row",
+    marginTop: 8,
+    justifyContent: "space-between",
   },
   editButton: {
-    flex: 1, // ocupa el espacio disponible
-    backgroundColor: "#16a34a", // verde
-    paddingVertical: 10, // padding vertical
-    borderRadius: 8, // bordes redondeados
-    marginRight: 8, // separación
-    alignItems: "center", // centra texto
-  },
-  editButtonText: {
-    color: "#fff", // texto blanco
-    fontWeight: "700", // negrita
+    flex: 1,
+    backgroundColor: "#22c55e",
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: "center",
+    marginRight: 8,
   },
   deleteButton: {
-    width: 110, // ancho fijo
-    backgroundColor: "#ef4444", // rojo
-    paddingVertical: 10, // padding vertical
-    borderRadius: 8, // bordes redondeados
-    alignItems: "center", // centra texto
+    width: 110,
+    backgroundColor: "#ef4444",
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: "center",
   },
-  deleteButtonText: {
-    color: "#fff", // texto blanco
-    fontWeight: "700", // negrita
-  },
-  footerText: {
-    textAlign: "center", // centrado
-    marginTop: 12, // margen superior
-    color: "#888", // gris claro
-  },
+  editText: { color: "#fff", fontWeight: "700" },
+  deleteText: { color: "#fff", fontWeight: "700" },
 });
-
-/*import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
-
-export default function App() {
-  return (
-    <View style={styles.container}>
-      <Text>Open up App.js to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
-*/
