@@ -16,7 +16,7 @@ async function getpool() {
   const user = process.env.DB_USER || "root";
   // Usamos DB_PASS (coincide con el .env corregido)
   const password = process.env.DB_PASS || "";
-  const database = process.env.DB_NAME || "pedidos";
+  const database = process.env.DB_NAME || "hotel";
   const port = process.env.DB_PORT ? Number(process.env.DB_PORT) : 3306; // puerto MySQL por defecto 3306
 
   // Creamos el pool con opciones correctas (nombres de keys según mysql2)
